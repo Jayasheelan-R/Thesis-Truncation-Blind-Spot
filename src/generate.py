@@ -180,10 +180,19 @@ def main():
 
     final_path = f"{save_path}.json"
     partial_path = f"{save_path}.partial.jsonl"
+    metrics_path = f"{save_path}_metrics.json"
     if os.path.isfile(final_path):
-        print(f"{final_path} already exists -- nothing to generate (resuming).")
-        wandb.finish()
-        return
+        # data.json is written before the metrics are computed, and the partial
+        # file is only deleted after the metrics are saved. So "data.json +
+        # partial file but no metrics" means the run died in between: fall
+        # through and redo the post-processing from the partial file (no new
+        # text is generated) instead of returning with metrics never written.
+        died_before_metrics = os.path.isfile(partial_path) and not os.path.isfile(metrics_path)
+        if not died_before_metrics:
+            print(f"{final_path} already exists -- nothing to generate (resuming).")
+            wandb.finish()
+            return
+        print(f"{final_path} exists but {metrics_path} is missing -- redoing post-processing from the partial file.")
 
     preloaded_texts, preloaded_ids = load_partial_generations(partial_path)
     if preloaded_texts:
